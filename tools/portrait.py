@@ -154,9 +154,20 @@ def prepare(path, mode, keep_backdrop=False):
     dithers to a near-solid slab, so by default the subject is composited onto
     the light panel instead and the dots draw only the dark parts of him.
     """
-    img = Image.open(path).convert("RGB")
-    W, H = img.size
-    subj = subject_mask(img)
+    raw = Image.open(path)
+    W, H = raw.size
+
+    # a cut-out source already carries a perfect matte in its alpha channel;
+    # segmenting it again would only re-introduce ragged hair edges
+    alpha = raw.getchannel("A") if raw.mode in ("RGBA", "LA") else None
+    if alpha is not None and np.asarray(alpha).min() < 250:
+        subj = np.asarray(alpha) > 127
+        img = Image.new("RGB", (W, H), (255, 255, 255) if mode == "light" else (0, 0, 0))
+        img.paste(raw.convert("RGB"), (0, 0), alpha)
+    else:
+        img = raw.convert("RGB")
+        subj = subject_mask(img)
+
     box = head_shoulders_box(subj, W, H)
 
     if mode == "light" and not keep_backdrop:
